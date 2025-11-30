@@ -1,0 +1,556 @@
+# Create a new Flutter project named 'pillhero' if not already done
+flutter create pillhero --platforms=android,ios
+cd pillhero
+
+# Update pubspec.yaml with dependencies
+cat > pubspec.yaml << 'EOF'
+name: pillhero
+description: A gamified medication adherence app.
+version: 1.0.0+1
+
+environment:
+  sdk: '>=2.18.0 <3.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: ^2.0.0
+  firebase_auth: ^4.0.0
+  cloud_firestore: ^4.0.0
+  firebase_messaging: ^14.0.0
+  firebase_storage: ^11.0.0
+  provider: ^6.0.0
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  charts_flutter: ^0.12.0
+  flutter_tts: ^3.6.3
+  pdf: ^3.8.4
+  flutter_cube: ^0.0.7
+  flutter_local_notifications: ^14.0.0
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.18.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  hive_generator: ^2.0.0
+  build_runner: ^2.3.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/models/
+    - assets/lang/
+EOF
+
+# Install dependencies
+flutter pub get
+
+# Create directories
+mkdir -p lib/models lib/services lib/providers lib/screens lib/widgets lib/utils lib/localization assets/images assets/models assets/lang
+
+# Create and populate lib/main.dart
+cat > lib/main.dart << 'EOF'
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'providers/user_provider.dart';
+import 'screens/auth_screen.dart';
+import 'screens/home_screen.dart';
+import 'localization/app_localizations.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();  // Mock or skip in Replit if no config
+  await Hive.initFlutter();
+  runApp(MyApp());
+}
+
+class MyApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: [ChangeNotifierProvider(create: (_) => UserProvider())],
+      child: MaterialApp(
+        title: 'PillHero',
+        theme: ThemeData.light(),
+        darkTheme: ThemeData.dark(),
+        themeMode: ThemeMode.system,
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: [Locale('en'), Locale('es')],
+        home: AuthWrapper(),
+      ),
+    );
+  }
+}
+
+class AuthWrapper extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final user = context.watch<UserProvider>().user;
+    return user != null ? HomeScreen() : AuthScreen();
+  }
+}
+EOF
+
+# Create and populate lib/models/medication.dart
+cat > lib/models/medication.dart << 'EOF'
+import 'package:hive/hive.dart';
+
+part 'medication.g.dart';
+
+@HiveType(typeId: 0)
+class Medication {
+  @HiveField(0)
+  String id;
+
+  @HiveField(1)
+  String userId;
+
+  @HiveField(2)
+  String name;
+
+  @HiveField(3)
+  String dose;
+
+  @HiveField(4)
+  List<DateTime> timing;
+
+  @HiveField(5)
+  String duration;
+
+  @HiveField(6)
+  String category;
+
+  @HiveField(7)
+  bool taken;
+
+  @HiveField(8)
+  DateTime? refillDate;
+
+  Medication({
+    required this.id,
+    required this.userId,
+    required this.name,
+    required this.dose,
+    required this.timing,
+    required this.duration,
+    required this.category,
+    this.taken = false,
+    this.refillDate,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'userId': userId,
+      'name': name,
+      'dose': dose,
+      'timing': timing.map((t) => t.toIso8601String()).toList(),
+      'duration': duration,
+      'category': category,
+      'taken': taken,
+      'refillDate': refillDate?.toIso8601String(),
+    };
+  }
+
+  factory Medication.fromMap(Map<String, dynamic> map) {
+    return Medication(
+      id: map['id'],
+      userId: map['userId'],
+      name: map['name'],
+      dose: map['dose'],
+      timing: (map['timing'] as List).map((t) => DateTime.parse(t)).toList(),
+      duration: map['duration'],
+      category: map['category'],
+      taken: map['taken'],
+      refillDate: map['refillDate'] != null ? DateTime.parse(map['refillDate']) : null,
+    );
+  }
+}
+EOF
+
+# Create and populate lib/models/user.dart
+cat > lib/models/user.dart << 'EOF'
+class UserModel {
+  String uid;
+  String name;
+  int age;
+  String avatarUrl;
+  bool darkMode;
+  String language;
+  List<String> familyMembers;
+
+  UserModel({
+    required this.uid,
+    required this.name,
+    required this.age,
+    required this.avatarUrl,
+    required this.darkMode,
+    required this.language,
+    required this.familyMembers,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'uid': uid,
+      'name': name,
+      'age': age,
+      'avatarUrl': avatarUrl,
+      'darkMode': darkMode,
+      'language': language,
+      'familyMembers': familyMembers,
+    };
+  }
+
+  factory UserModel.fromMap(Map<String, dynamic> map) {
+    return UserModel(
+      uid: map['uid'],
+      name: map['name'],
+      age: map['age'],
+      avatarUrl: map['avatarUrl'],
+      darkMode: map['darkMode'],
+      language: map['language'],
+      familyMembers: List<String>.from(map['familyMembers']),
+    );
+  }
+}
+EOF
+
+# Create and populate lib/services/auth_service.dart
+cat > lib/services/auth_service.dart << 'EOF'
+import 'package:firebase_auth/firebase_auth.dart';
+
+class AuthService {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  Future<User?> signUp(String email, String password) async {
+    try {
+      UserCredential result = await _auth.createUserWithEmailAndPassword(email: email, password: password);
+      return result.user;
+    } catch (e) {
+      print(e);
+      return null;
+    }
+  }
+
+  Future<User?> signIn(String email, String password) async {
+    try {
+      UserCredential result = await _auth.signInWithEmailAndPassword(email: email, password: password);
+      return result.user;
+    } catch (e) {
+      print(e);
+      return null;
+    }
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+  }
+
+  Stream<User?> get user => _auth.authStateChanges();
+}
+EOF
+
+# Create and populate lib/services/firestore_service.dart
+cat > lib/services/firestore_service.dart << 'EOF'
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/medication.dart';
+import '../models/user.dart';
+
+class FirestoreService {
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  Future<void> addMedication(Medication med) async {
+    await _db.collection('medications').add(med.toMap());
+  }
+
+  Stream<List<Medication>> getMedications(String userId) {
+    return _db.collection('medications').where('userId', isEqualTo: userId).snapshots().map(
+      (snapshot) => snapshot.docs.map((doc) => Medication.fromMap(doc.data())).toList()
+    );
+  }
+
+  Future<void> updateMedication(String id, Map<String, dynamic> updates) async {
+    await _db.collection('medications').doc(id).update(updates);
+  }
+
+  Future<void> deleteMedication(String id) async {
+    await _db.collection('medications').doc(id).delete();
+  }
+
+  Future<void> updateGamification(String userId, int points, Map<String, bool> streaks, int level, List<String> badges) async {
+    await _db.collection('gamification').doc(userId).set({
+      'points': FieldValue.increment(points),
+      'streaks': streaks,
+      'level': level,
+      'badges': badges,
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> addUser(UserModel user) async {
+    await _db.collection('users').doc(user.uid).set(user.toMap());
+  }
+
+  // Similar for educational content, progress, etc.
+}
+EOF
+
+# Create and populate lib/services/notification_service.dart
+cat > lib/services/notification_service.dart << 'EOF'
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+class NotificationService {
+  final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+  final FlutterLocalNotificationsPlugin _localNotifications = FlutterLocalNotificationsPlugin();
+
+  Future<void> initialize() async {
+    await _fcm.requestPermission();
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      // Handle foreground notifications
+    });
+    const AndroidInitializationSettings androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const InitializationSettings settings = InitializationSettings(android: androidSettings);
+    await _localNotifications.initialize(settings);
+  }
+
+  Future<void> scheduleReminder(String title, String body, DateTime time) async {
+    const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      'reminder_channel', 'Reminders', importance: Importance.max, priority: Priority.high,
+    );
+    const NotificationDetails details = NotificationDetails(android: androidDetails);
+    await _localNotifications.zonedSchedule(0, title, body, tz.TZDateTime.from(time, tz.local), details, androidAllowWhileIdle: true);
+  }
+}
+EOF
+
+# Create and populate lib/providers/user_provider.dart
+cat > lib/providers/user_provider.dart << 'EOF'
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../services/firestore_service.dart';
+import '../models/user.dart';
+
+class UserProvider extends ChangeNotifier {
+  User? _user;
+  UserModel? _userModel;
+  int _points = 0;
+  Map<String, bool> _streaks = {'7day': false, '30day': false};
+  int _level = 1;
+  List<String> _badges = [];
+
+  User? get user => _user;
+  UserModel? get userModel => _userModel;
+  int get points => _points;
+  Map<String, bool> get streaks => _streaks;
+  int get level => _level;
+  List<String> get badges => _badges;
+
+  void setUser(User user) {
+    _user = user;
+    notifyListeners();
+  }
+
+  void setUserModel(UserModel model) {
+    _userModel = model;
+    notifyListeners();
+  }
+
+  void addPoints(int pts) {
+    _points += pts;
+    if (_points >= 100) _level++;
+    FirestoreService().updateGamification(_user!.uid, pts, _streaks, _level, _badges);
+    notifyListeners();
+  }
+
+  void updateStreaks(Map<String, bool> newStreaks) {
+    _streaks = newStreaks;
+    notifyListeners();
+  }
+
+  void addBadge(String badge) {
+    _badges.add(badge);
+    notifyListeners();
+  }
+}
+EOF
+
+# Create and populate lib/screens/auth_screen.dart
+cat > lib/screens/auth_screen.dart << 'EOF'
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/auth_service.dart';
+import '../providers/user_provider.dart';
+
+class AuthScreen extends StatefulWidget {
+  @override
+  _AuthScreenState createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends State<AuthScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _isSignUp = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('Auth')),
+      body: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          children: [
+            TextField(controller: _emailController, decoration: InputDecoration(labelText: 'Email')),
+            TextField(controller: _passwordController, obscureText: true, decoration: InputDecoration(labelText: 'Password')),
+            ElevatedButton(
+              onPressed: _authenticate,
+              child: Text(_isSignUp ? 'Sign Up' : 'Sign In'),
+            ),
+            TextButton(onPressed: () => setState(() => _isSignUp = !_isSignUp), child: Text('Toggle Sign Up/In')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _authenticate() async {
+    final auth = AuthService();
+    User? user = _isSignUp
+        ? await auth.signUp(_emailController.text, _passwordController.text)
+        : await auth.signIn(_emailController.text, _passwordController.text);
+    if (user != null) {
+      context.read<UserProvider>().setUser(user);
+    }
+  }
+}
+EOF
+
+# Create and populate lib/screens/home_screen.dart
+cat > lib/screens/home_screen.dart << 'EOF'
+import 'package:flutter/material.dart';
+import '../widgets/medication_card.dart';
+import '../widgets/progress_chart.dart';
+import '../widgets/quiz_widget.dart';
+
+class HomeScreen extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('PillHero')),
+      body: Column(
+        children: [
+          ProgressChart(),
+          Expanded(child: ListView.builder(
+            itemCount: 5,  // Mock; replace with real data
+            itemBuilder: (ctx, i) => MedicationCard(),
+          )),
+          ElevatedButton(onPressed: () => showDialog(context: context, builder: (_) => QuizWidget()), child: Text('Take Quiz')),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(onPressed: () => _addMedication(context)),
+    );
+  }
+
+  void _addMedication(BuildContext context) {
+    // Navigate to add screen (implement similar to auth_screen)
+  }
+}
+EOF
+
+# Create and populate lib/widgets/medication_card.dart
+cat > lib/widgets/medication_card.dart << 'EOF'
+import 'package:flutter/material.dart';
+
+class MedicationCard extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        title: Text('Aspirin'),
+        subtitle: Text('Dose: 100mg, Time: 8 AM'),
+        trailing: Checkbox(value: false, onChanged: (val) {}),  // Mark as taken
+      ),
+    );
+  }
+}
+EOF
+
+# Create and populate lib/widgets/progress_chart.dart
+cat > lib/widgets/progress_chart.dart << 'EOF'
+import 'package:flutter/material.dart';
+import 'package:charts_flutter/flutter.dart' as charts;
+
+class ProgressChart extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final data = [charts.Series(id: 'Adherence', data: [80, 90, 85], domainFn: (v, i) => 'Day $i', measureFn: (v, i) => v)];
+    return Container(height: 200, child: charts.BarChart(data));
+  }
+}
+EOF
+
+# Create and populate lib/widgets/quiz_widget.dart
+cat > lib/widgets/quiz_widget.dart << 'EOF'
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../providers/user_provider.dart';
+
+class QuizWidget extends StatefulWidget {
+  @override
+  _QuizWidgetState createState() => _QuizWidgetState();
+}
+
+class _QuizWidgetState extends State<QuizWidget> {
+  List<Map<String, dynamic>> questions = [
+    {'q': 'What is a common side effect of Aspirin?', 'a': 'Stomach pain', 'options': ['Headache', 'Stomach pain', 'Dizziness']},
+  ];
+  int current = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(questions[current]['q']),
+      content: Column(
+        children: (questions[current]['options'] as List<String>).map((opt) => ElevatedButton(
+          onPressed: () => _answer(opt == questions[current]['a']),
+          child: Text(opt),
+        )).toList(),
+      ),
+    );
+  }
+
+  void _answer(bool correct) {
+    if (correct) context.read<UserProvider>().addPoints(10);
+    Navigator.pop(context);
+  }
+}
+EOF
+
+# Create and populate lib/utils/offline_storage.dart
+cat > lib/utils/offline_storage.dart << 'EOF'
+import 'package:hive/hive.dart';
+import '../models/medication.dart';
+
+class OfflineStorage {
+  static Box<Medication>? _medBox;
+
+  static Future<void> init() async {
+    _medBox = await Hive.openBox<Medication>('medications');
+  }
+
+  static Future<void> saveMedication(Medication med) async {
+    await _medBox?.put(med.id, med);
+  }
+
+  static List<Medication> getMedications() {
+    return _medBox?.values.toList() ?? [];
+  }

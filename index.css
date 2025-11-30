@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Radius - Soft and rounded */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.5rem;
+
+  /* Colors - Soft Pop Medical Theme */
+  /* Primary: Vibrant Blue-Purple */
+  --color-primary: hsl(230 85% 60%);
+  --color-primary-foreground: hsl(0 0% 100%);
+
+  /* Secondary: Soft Teal */
+  --color-secondary: hsl(170 70% 45%);
+  --color-secondary-foreground: hsl(0 0% 100%);
+
+  /* Accent: Energetic Gold/Orange for Gamification */
+  --color-accent: hsl(45 90% 55%);
+  --color-accent-foreground: hsl(0 0% 10%);
+
+  /* Backgrounds */
+  --color-background: hsl(210 20% 98%);
+  --color-foreground: hsl(220 20% 20%);
+
+  --color-card: hsl(0 0% 100%);
+  --color-card-foreground: hsl(220 20% 20%);
+
+  --color-popover: hsl(0 0% 100%);
+  --color-popover-foreground: hsl(220 20% 20%);
+
+  --color-muted: hsl(210 20% 90%);
+  --color-muted-foreground: hsl(215 15% 45%);
+
+  --color-destructive: hsl(0 84% 60%);
+  --color-destructive-foreground: hsl(0 0% 98%);
+
+  --color-border: hsl(220 15% 90%);
+  --color-input: hsl(220 15% 90%);
+  --color-ring: hsl(230 85% 60%);
+
+  /* Chart Colors */
+  --color-chart-1: hsl(230 85% 60%);
+  --color-chart-2: hsl(170 70% 45%);
+  --color-chart-3: hsl(45 90% 55%);
+  --color-chart-4: hsl(280 60% 60%);
+  --color-chart-5: hsl(340 70% 60%);
+
+  /* Sidebar */
+  --color-sidebar: hsl(0 0% 100%);
+  --color-sidebar-foreground: hsl(220 20% 20%);
+  --color-sidebar-primary: hsl(230 85% 60%);
+  --color-sidebar-primary-foreground: hsl(0 0% 100%);
+  --color-sidebar-accent: hsl(210 20% 96%);
+  --color-sidebar-accent-foreground: hsl(220 20% 20%);
+  --color-sidebar-border: hsl(220 15% 90%);
+  --color-sidebar-ring: hsl(230 85% 60%);
+
+  /* Fonts */
+  --font-sans: 'Inter', sans-serif;
+  --font-heading: 'Outfit', sans-serif;
+}
+
+/* Dark Mode Theme */
+@media (prefers-color-scheme: dark) {
+  .dark {
+    --color-background: hsl(220 20% 10%);
+    --color-foreground: hsl(210 20% 95%);
+    --color-card: hsl(220 15% 15%);
+    --color-card-foreground: hsl(210 20% 95%);
+    --color-popover: hsl(220 15% 15%);
+    --color-popover-foreground: hsl(210 20% 95%);
+    --color-muted: hsl(220 15% 25%);
+    --color-muted-foreground: hsl(215 15% 60%);
+    --color-border: hsl(220 15% 25%);
+    --color-input: hsl(220 15% 25%);
+    --color-sidebar: hsl(220 15% 12%);
+    --color-sidebar-foreground: hsl(210 20% 95%);
+    --color-sidebar-accent: hsl(220 15% 20%);
+    --color-sidebar-accent-foreground: hsl(210 20% 95%);
+    --color-sidebar-border: hsl(220 15% 25%);
+  }
+}
+
+.dark {
+  --color-background: hsl(220 20% 10%);
+  --color-foreground: hsl(210 20% 95%);
+  --color-card: hsl(220 15% 15%);
+  --color-card-foreground: hsl(210 20% 95%);
+  --color-popover: hsl(220 15% 15%);
+  --color-popover-foreground: hsl(210 20% 95%);
+  --color-muted: hsl(220 15% 25%);
+  --color-muted-foreground: hsl(215 15% 60%);
+  --color-border: hsl(220 15% 25%);
+  --color-input: hsl(220 15% 25%);
+  --color-sidebar: hsl(220 15% 12%);
+  --color-sidebar-foreground: hsl(210 20% 95%);
+  --color-sidebar-accent: hsl(220 15% 20%);
+  --color-sidebar-accent-foreground: hsl(210 20% 95%);
+  --color-sidebar-border: hsl(220 15% 25%);
+}
+
+/* Base Styles */
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading font-bold tracking-tight;
+  }
+}
+
+/* Custom Utilities */
+@layer utilities {
+  .glass-panel {
+    @apply bg-white/80 backdrop-blur-md border border-white/20 shadow-lg;
+  }
+  
+  .card-hover {
+    @apply transition-all duration-300 hover:-translate-y-1 hover:shadow-xl;
+  }
+
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary;
+  }
+
+  .text-gradient-gold {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-accent to-orange-500;
+  }
+}
